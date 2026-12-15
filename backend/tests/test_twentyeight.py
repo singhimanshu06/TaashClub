@@ -5,6 +5,7 @@ import pytest
 
 from app.game.base import Card, GameError, Phase, Player, Suit, hand_sort_key
 from app.game.registry import GAME_REGISTRY
+from app.game.room import RoomManager
 from app.game.twentyeight.bot import TwentyEightBotBrain
 from app.game.twentyeight.engine import Game
 from app.game.twentyeight.models import (
@@ -541,4 +542,114 @@ def test_registry_entry_exists():
     spec = GAME_REGISTRY.get("twentyeight")
     assert spec is not None
     assert spec.min_players == 4 and spec.max_players == 4
+    assert spec.num_teams == 2
     assert [str(n) for n in spec.options_schema["deals"]["values"]] == ["5", "10", "20"]
+
+
+# --- lobby team selection & custom team names -------------------------------
+def test_room_auto_assigns_twentyeight_players_into_balanced_teams():
+    mgr = RoomManager()
+    room = mgr.create_room("twentyeight", 4, {"deals": "5"})
+    p1 = room.add_player("Alice")
+    p2 = room.add_player("Bob")
+    p3 = room.add_player("Charlie")
+    bot = room.add_bot()
+
+    snap = room.lobby_snapshot()
+    assert snap["num_teams"] == 2
+    assert snap["teams"] == {p1.id: "0", p2.id: "1", p3.id: "0", bot.id: "1"}
+    assert snap["team_names"] == {"0": "", "1": ""}
+
+
+def test_removing_lobby_player_cleans_up_team_assignment():
+    mgr = RoomManager()
+    room = mgr.create_room("twentyeight", 4, {"deals": "5"})
+    p1 = room.add_player("Alice")
+    p2 = room.add_player("Bob")
+    assert room.remove_lobby_player(p1.id) is True
+    assert p1.id not in room.player_teams
+    # Next join fills the now-empty Team 0 slot.
+    p3 = room.add_player("Charlie")
+    assert room.player_teams == {p2.id: 1, p3.id: 0}
+
+
+def test_non_team_game_has_no_lobby_teams_and_rejects_team_events():
+    mgr = RoomManager()
+    room = mgr.create_room("callbreak", 4, {})
+    p1 = room.add_player("Alice")
+    snap = room.lobby_snapshot()
+    assert "teams" not in snap
+    assert "num_teams" not in snap
+    with pytest.raises(GameError, match="does not use teams"):
+        room.set_player_team(p1.id, p1.id, 0)
+    with pytest.raises(GameError, match="does not use teams"):
+        room.set_team_name(p1.id, 0, "Aces")
+
+
+def test_anyone_can_rearrange_teams_and_edit_names_before_start():
+    mgr = RoomManager()
+    room = mgr.create_room("twentyeight", 4, {"deals": "5"})
+    p1 = room.add_player("Alice")
+    p2 = room.add_player("Bob")
+    p3 = room.add_player("Charlie")
+    p4 = room.add_player("Dana")
+    for p in (p1, p2, p3, p4):
+        p.connected = True
+
+    # Non-host (p2) moves Alice & Bob onto Team 0 and Charlie & Dana onto Team 1.
+    room.set_player_team(p2.id, p2.id, 0)
+    # Temporarily unbalanced (3 vs 1) -> host cannot start yet.
+    with pytest.raises(GameError, match="each team must have 2 players"):
+        room.start_game(p1.id)
+
+    # Move Charlie to Team 1 -> balanced 2v2: {Alice, Bob} vs {Charlie, Dana}.
+    room.set_player_team(p4.id, p3.id, 1)
+    # Non-host sets custom name for Team 0; Team 1 left blank (default names).
+    room.set_team_name(p3.id, 0, "  The Aces  ")
+    room.set_team_name(p2.id, 1, "Temp")
+    room.set_team_name(p2.id, 1, "   ")  # clearing reverts to default
+
+    snap = room.lobby_snapshot()
+    assert snap["team_names"] == {"0": "The Aces", "1": ""}
+
+    room.start_game(p1.id)
+    assert room.game is not None
+    state = room.game.to_state(p1.id)
+
+    # Chosen teammates must sit on the same team (opposite seats: 0&2 vs 1&3).
+    assert state["teams"][p1.id] == "0"
+    assert state["teams"][p2.id] == "0"
+    assert state["teams"][p3.id] == "1"
+    assert state["teams"][p4.id] == "1"
+    seats = {p["id"]: p["seat"] for p in state["players"]}
+    assert {seats[p1.id], seats[p2.id]} == {0, 2}
+    assert {seats[p3.id], seats[p4.id]} == {1, 3}
+
+    # Custom team name for Team 0; default "Player 1 & Player 2" for Team 1.
+    assert state["team_names"]["0"] == "The Aces"
+    team1_ordered = [p["name"] for p in state["players"] if state["teams"][p["id"]] == "1"]
+    assert state["team_names"]["1"] == f"{team1_ordered[0]} & {team1_ordered[1]}"
+
+    # Once started, team changes and renames are rejected.
+    with pytest.raises(GameError, match="already started"):
+        room.set_player_team(p1.id, p2.id, 1)
+    with pytest.raises(GameError, match="already started"):
+        room.set_team_name(p1.id, 0, "Late")
+
+
+def test_default_team_names_use_player_names():
+    g = new_game()
+    state = g.to_state("p0")
+    assert state["team_names"] == {"0": "P0 & P2", "1": "P1 & P3"}
+
+
+def test_custom_team_names_passed_via_options():
+    g = Game(
+        4,
+        {"deals": "5", "team_names": {"0": "Spade Kings", "1": ""}},
+        make_players(),
+        rng=random.Random(1),
+    )
+    g.start()
+    state = g.to_state("p0")
+    assert state["team_names"] == {"0": "Spade Kings", "1": "P1 & P3"}

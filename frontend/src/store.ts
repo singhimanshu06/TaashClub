@@ -5,8 +5,9 @@ import type { ChatMessage, GameState, Lobby } from "./types";
 type Screen = "home" | "lobby" | "game" | "reconnecting";
 
 const SESSION_KEY = "taashclub_session";
-const MAX_RECONNECT_ATTEMPTS = 5;
-const BACKOFF_BASE_MS = 1000; // 1s, 2s, 4s, 8s, 16s
+const MAX_RECONNECT_ATTEMPTS = 10;
+const BACKOFF_BASE_MS = 1000; // 1s, 2s, 4s, 8s, 10s... (~75s total)
+const BACKOFF_MAX_MS = 10000;
 
 interface Session {
   role: "player" | "spectator";
@@ -44,6 +45,8 @@ interface Store {
   startGame: () => void;
   addBot: () => void;
   addBots: () => void;
+  setPlayerTeam: (targetPlayerId: string, team: number) => void;
+  setTeamName: (team: number, name: string) => void;
   sendAction: (action: string, params?: Record<string, unknown>) => void;
   sendChat: (text: string) => void;
   clearError: () => void;
@@ -69,15 +72,15 @@ function send(msg: object) {
 
 function saveSession(session: Session) {
   try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
   } catch {
-    // localStorage may be unavailable (private mode); reconnection just won't persist.
+    // sessionStorage may be unavailable (private mode); reconnection just won't persist.
   }
 }
 
 function loadSession(): Session | null {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
+    const raw = sessionStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as Partial<Session> & { code?: string; playerId?: string };
     // Accept the pre-spectator session shape so existing players can reload.
@@ -101,7 +104,7 @@ function loadSession(): Session | null {
 
 function clearSession() {
   try {
-    localStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(SESSION_KEY);
   } catch {
     // ignore
   }
@@ -144,32 +147,35 @@ function openSocket(
   onOpenExtra?: () => void,
 ) {
   if (socket) {
-    intendedClose = true;
-    socket.close();
+    const prev = socket;
     socket = null;
+    prev.onopen = null;
+    prev.onclose = null;
+    prev.onmessage = null;
+    prev.close();
   }
   intendedClose = false;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
-  reconnectAttempts = 0;
 
   const query = session.role === "player"
     ? `player_id=${encodeURIComponent(session.playerId!)}`
     : `spectator_id=${encodeURIComponent(session.spectatorId!)}`;
-  socket = new WebSocket(`${WS_BASE}/ws/${encodeURIComponent(session.code)}?${query}`);
-  const activeSocket = socket;
+  const activeSocket = new WebSocket(`${WS_BASE}/ws/${encodeURIComponent(session.code)}?${query}`);
+  socket = activeSocket;
 
-  socket.onopen = () => {
+  activeSocket.onopen = () => {
     if (socket !== activeSocket) return;
     reconnectAttempts = 0;
     set({ connected: true, reconnecting: false, reconnectAttempt: 0 });
     onOpenExtra?.();
   };
 
-  socket.onclose = (ev) => {
+  activeSocket.onclose = (ev) => {
     if (socket !== activeSocket) return;
+    socket = null;
     set({ connected: false });
     // The REST response is the departure acknowledgement. Do not discard the
     // session merely because the server closed its socket while processing it.
@@ -209,7 +215,6 @@ function openSocket(
                     ? "Your spectator session has expired."
                     : "You are no longer in this room.",
       });
-      socket = null;
       return;
     }
 
@@ -217,7 +222,7 @@ function openSocket(
     scheduleReconnect(set, get);
   };
 
-  socket.onmessage = (ev) => {
+  activeSocket.onmessage = (ev) => {
     if (socket !== activeSocket) return;
     const msg = JSON.parse(ev.data);
     if (msg.type === "session_credentials") {
@@ -235,6 +240,12 @@ function scheduleReconnect(
   get: () => Store,
 ) {
   if (intendedClose) return;
+  // Don't burn through retry attempts while the tab is hidden/backgrounded —
+  // visibilitychange will reconnect immediately when the user switches back.
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    set({ reconnecting: true });
+    return;
+  }
   if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
     // Exhausted retries — session is unreachable. Clear it and return to home
     // so the user isn't trapped on a dead reconnecting screen.
@@ -255,13 +266,11 @@ function scheduleReconnect(
       reconnectAttempt: 0,
       error: "Connection lost. Please create or join a new room.",
     });
-    socket = null;
     return;
   }
   reconnectAttempts += 1;
-  const delay = BACKOFF_BASE_MS * 2 ** (reconnectAttempts - 1);
+  const delay = Math.min(BACKOFF_BASE_MS * 2 ** (reconnectAttempts - 1), BACKOFF_MAX_MS);
   set({ reconnecting: true, reconnectAttempt: reconnectAttempts });
-  socket = null;
 
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
@@ -297,6 +306,7 @@ export const useStore = create<Store>((set, get) => ({
   playerBanner: null,
 
   enterRoom: (code, playerId, leaveToken) => {
+    reconnectAttempts = 0;
     const session: Session = { role: "player", code, playerId, leaveToken };
     saveSession(session);
     disconnectedPlayers.clear();
@@ -318,6 +328,7 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   enterSpectator: (code, spectatorId, chatId, name) => {
+    reconnectAttempts = 0;
     const session: Session = {
       role: "spectator",
       code,
@@ -369,6 +380,9 @@ export const useStore = create<Store>((set, get) => ({
   startGame: () => send({ type: "start_game" }),
   addBot: () => send({ type: "add_bot" }),
   addBots: () => send({ type: "add_bots" }),
+  setPlayerTeam: (targetPlayerId, team) =>
+    send({ type: "set_team", player_id: targetPlayerId, team }),
+  setTeamName: (team, name) => send({ type: "set_team_name", team, name }),
   sendAction: (action, params = {}) => send({ type: "action", action, params }),
   sendChat: (text) => {
     const t = text.trim();
@@ -405,8 +419,14 @@ export const useStore = create<Store>((set, get) => ({
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
-    if (socket) socket.close();
-    socket = null;
+    if (socket) {
+      const prev = socket;
+      socket = null;
+      prev.onopen = null;
+      prev.onclose = null;
+      prev.onmessage = null;
+      prev.close();
+    }
     reconnectAttempts = 0;
     clearSession();
     set({
@@ -439,7 +459,12 @@ if (typeof document !== "undefined") {
     if (document.visibilityState !== "visible") return;
     const state = useStore.getState();
     if (!state.code || (!state.playerId && !state.spectatorId)) return; // no session to restore
-    if (socket && socket.readyState === WebSocket.OPEN) return; // already connected
+    if (
+      socket &&
+      (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)
+    ) {
+      return; // already connected or connecting
+    }
     if (intendedClose) return; // user left on purpose
     // Reset attempt counter so a fresh page-focus gets a clean retry sequence.
     reconnectAttempts = 0;

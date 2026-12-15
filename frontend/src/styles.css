@@ -633,6 +633,219 @@ body {
   color: var(--muted);
 }
 
+/* ---------- Lobby team selection (Twenty-Eight) ---------- */
+.lobby-card-teams {
+  max-width: 580px;
+}
+.team-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.team-col {
+  background: rgba(0, 0, 0, 0.24);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.team-col-0 {
+  border-color: rgba(77, 163, 255, 0.45);
+}
+.team-col-1 {
+  border-color: rgba(255, 122, 217, 0.45);
+}
+.team-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.team-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+.team-badge-0 {
+  background: rgba(77, 163, 255, 0.2);
+  color: #8cc4ff;
+  border: 1px solid rgba(77, 163, 255, 0.45);
+}
+.team-badge-1 {
+  background: rgba(255, 122, 217, 0.2);
+  color: #ffa6e7;
+  border: 1px solid rgba(255, 122, 217, 0.45);
+}
+.team-count {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.team-count-ok {
+  color: #7fe0a3;
+}
+.team-count-over {
+  color: #ff9a9a;
+}
+.team-name-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.team-name-input {
+  width: 100%;
+  padding: 8px 26px 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.34);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-width: 0;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+.team-name-input::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+  opacity: 0.8;
+}
+.team-name-input:focus {
+  border-color: var(--gold);
+}
+.team-name-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.team-name-readonly {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-name-clear {
+  position: absolute;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.team-name-clear:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+.team-member-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.team-member {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
+}
+.team-member.filled {
+  background: rgba(233, 196, 106, 0.1);
+}
+.team-member.empty {
+  background: rgba(0, 0, 0, 0.2);
+  border-style: dashed;
+}
+.team-member-name {
+  font-weight: 600;
+  font-size: 0.88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.team-member-name em {
+  color: var(--gold-bright);
+  font-style: normal;
+  font-size: 0.78rem;
+}
+.inline-tag {
+  margin-left: 0;
+  flex-shrink: 0;
+}
+.inline-waiting {
+  font-size: 0.74rem;
+  flex-shrink: 0;
+}
+.bot-tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--muted);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.team-move-btn {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(233, 196, 106, 0.4);
+  background: rgba(233, 196, 106, 0.12);
+  color: var(--gold-bright);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.team-move-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  color: var(--ink);
+}
+.team-move-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.team-balance-warn {
+  margin: 0 0 8px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #ffb4a2;
+}
+@media (max-width: 560px) {
+  .team-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------- Cards ---------- */
 .card {
   position: relative;
@@ -1307,6 +1520,17 @@ body {
   font-size: 0.72rem;
   font-weight: 400;
   opacity: 0.75;
+}
+.team-title {
+  display: block;
+  font-weight: 600;
+}
+.team-sub {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 400;
+  color: var(--muted);
+  margin-top: 1px;
 }
 .bid-row {
   display: flex;

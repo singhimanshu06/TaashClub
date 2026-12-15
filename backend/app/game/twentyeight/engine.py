@@ -86,6 +86,18 @@ class Game:
         )
         self.players = sorted(players, key=lambda p: p.join_order)
         self.rng = rng or random.Random()
+        self.custom_team_names: dict[int, str] = {}
+        raw_team_names = options.get("team_names")
+        if isinstance(raw_team_names, dict):
+            for k, v in raw_team_names.items():
+                try:
+                    tid = int(k)
+                except (TypeError, ValueError):
+                    continue
+                if tid in (0, 1) and isinstance(v, str):
+                    cleaned = v.strip()[:24]
+                    if cleaned:
+                        self.custom_team_names[tid] = cleaned
 
         self.round_index = -1                          # incremented by _start_deal()
         self.phase = Phase.LOBBY
@@ -135,6 +147,15 @@ class Game:
     def team_of(seat: int) -> int:
         """Partnership id: opposite seats share a team (0/2 and 1/3)."""
         return seat % 2
+
+    def team_name(self, team: int) -> str:
+        """Custom team name if configured, otherwise 'Player 1 & Player 2'."""
+        custom = self.custom_team_names.get(team)
+        if custom:
+            return custom
+        return " & ".join(
+            p.name for p in self.players if self.team_of(p.join_order) == team
+        )
 
     # ----- lifecycle -----------------------------------------------------
     def start(self) -> None:
@@ -600,6 +621,9 @@ class Game:
             ],
             "teams": {
                 p.id: str(self.team_of(p.join_order)) for p in self.players
+            },
+            "team_names": {
+                str(team): self.team_name(team) for team in (0, 1)
             },
             "team_scores": {
                 str(team): next(

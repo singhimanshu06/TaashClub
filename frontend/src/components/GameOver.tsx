@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useStore } from "../store";
 import type { GameState } from "../types";
 import { getGameSlots } from "../games/registry";
+import { getTeamsDisplay } from "../table/teams";
 
 const MEDAL = ["🥇", "🥈", "🥉"];
 
@@ -30,21 +31,13 @@ export default function GameOver({ game }: { game: GameState }) {
   const standings = game.final_standings ?? [];
   const DetailedScores = getGameSlots(game.game_type).DetailedScores;
 
-  // Team games (Twenty-Eight): score per partnership, member names underneath.
-  const teamsMap = game.teams ?? {};
-  const teamIds = game.teams
-    ? [...new Set(Object.values(teamsMap).map(String))].sort()
-    : null;
+  // Team games (Twenty-Eight): score per partnership, custom name + member subtitle.
+  const teams = getTeamsDisplay(game, playerId);
   const teamRows =
-    teamIds?.map((t) => {
-      const members = game.players.filter((p) => String(teamsMap[p.id]) === t);
-      return {
-        id: t,
-        label: `Team ${Number(t) + 1}`,
-        members,
-        total: members.reduce((s, m) => s + m.total_score, 0) / (members.length || 1),
-      };
-    }) ?? null;
+    teams?.map((t) => ({
+      ...t,
+      total: t.members.reduce((s, m) => s + m.total_score, 0) / (t.members.length || 1),
+    })) ?? null;
   const teamWinner =
     teamRows && teamRows.length === 2
       ? teamRows[0].total === teamRows[1].total
@@ -66,7 +59,11 @@ export default function GameOver({ game }: { game: GameState }) {
         {teamRows ? (
           <>
             <p className="winner-line">
-              {teamWinner ? `${teamWinner.label} wins!` : "It's a tie!"}
+              {teamWinner
+                ? teamWinner.hasCustomName
+                  ? `${teamWinner.name} wins!`
+                  : `${teamWinner.name} win!`
+                : "It's a tie!"}
             </p>
             <div className="scoreboard">
               <h3>Final Scoreboard</h3>
@@ -79,8 +76,11 @@ export default function GameOver({ game }: { game: GameState }) {
                 </thead>
                 <tbody>
                   {teamRows.map((t) => (
-                    <tr key={t.id} className={t.members.some((m) => m.id === playerId) ? "you-row" : ""}>
-                      <td>{t.members.map((m) => m.name).join(" & ")}</td>
+                    <tr key={t.id} className={t.mine ? "you-row" : ""}>
+                      <td>
+                        <span className="team-title">{t.name}</span>
+                        {t.hasCustomName && <small className="team-sub">{t.memberNames}</small>}
+                      </td>
                       <td className="total-score">{t.total}</td>
                     </tr>
                   ))}

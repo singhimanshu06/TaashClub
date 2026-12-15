@@ -24,6 +24,10 @@ export interface Lobby {
   host_id: string | null;
   started: boolean;
   players: LobbyPlayer[];
+  // Team games (e.g. Twenty-Eight):
+  num_teams?: number;
+  teams?: Record<string, string>; // playerId -> "0" | "1"
+  team_names?: Record<string, string>; // "0" | "1" -> custom name ("" if default)
 }
 
 export interface StatePlayer {
@@ -128,6 +132,8 @@ export interface GameState {
   // Drives team-wise scoreboard rendering (GameTable tinting, GameOver,
   // Scorecard). Only Twenty-Eight sends it today.
   teams?: Record<string, string | number>;
+  // Team id -> resolved display name (custom name or "Player 1 & Player 2").
+  team_names?: Record<string, string>;
   // Team id -> cumulative score (Twenty-Eight partnerships).
   team_scores?: Record<string, number>;
   // Team id -> card points captured in tricks so far this deal (Twenty-Eight).

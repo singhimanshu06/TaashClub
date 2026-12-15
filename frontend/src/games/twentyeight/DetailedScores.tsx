@@ -1,4 +1,5 @@
 import type { GameState, RoundHistoryEntry } from "../../types";
+import { getTeamsDisplay } from "../../table/teams";
 
 const MEDAL = ["🥇", "🥈"];
 
@@ -14,20 +15,8 @@ export default function TwentyEightDetailedScores({
 }) {
   const history: RoundHistoryEntry[] = game.round_history ?? [];
   const teamsMap = game.teams ?? {};
-  const teamIds = [...new Set(Object.values(teamsMap).map(String))].sort();
-
-  const teams = teamIds.map((t) => {
-    const members = game.players
-      .filter((p) => String(teamsMap[p.id]) === t)
-      .sort((a, b) => a.seat - b.seat);
-    return {
-      id: t,
-      label: `Team ${Number(t) + 1}`,
-      members,
-      names: members.map((m) => m.name).join(" & "),
-      mine: members.some((m) => m.id === playerId),
-    };
-  });
+  const teams = getTeamsDisplay(game, playerId) ?? [];
+  const teamIds = teams.map((t) => t.id);
 
   // Per-deal partnership delta (both partners share the same value).
   const deltaByRound: Record<number, Record<string, number>> = {};
@@ -76,8 +65,8 @@ export default function TwentyEightDetailedScores({
                 <th>Got</th>
                 {teams.map((t) => (
                   <th key={t.id}>
-                    {t.label}
-                    <small className="team-members">{t.names}</small>
+                    {t.name}
+                    {t.hasCustomName && <small className="team-members">{t.memberNames}</small>}
                   </th>
                 ))}
               </tr>
@@ -121,7 +110,8 @@ export default function TwentyEightDetailedScores({
             .sort((a, b) => b.total - a.total)
             .map((t, i) => (
               <span key={t.id} className={t.mine ? "you-row" : ""}>
-                {MEDAL[i] ?? i + 1} {t.label} ({t.names}): {t.total}
+                {MEDAL[i] ?? i + 1} {t.name}
+                {t.hasCustomName ? ` (${t.memberNames})` : ""}: {t.total}
               </span>
             ))}
         </div>

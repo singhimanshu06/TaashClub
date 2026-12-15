@@ -2,6 +2,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useStore } from "../../store";
 import type { GameState } from "../../types";
 import { suitSymbol } from "../../components/PlayingCard";
+import { getTeamsDisplay } from "../../table/teams";
 
 /**
  * Deal-end modal: per partnership — the bid, card points made, and game points
@@ -31,21 +32,16 @@ export default function TwentyEightRoundResult({
   // so the opposition made 28 minus the bidder team's capture.
   const teamsMap = game.teams ?? {};
   const bidderTeam = entry?.bidder_id != null ? String(teamsMap[entry.bidder_id]) : null;
-  const teamRows = [...new Set(Object.values(teamsMap).map(String))]
-    .sort()
-    .map((t) => {
-      const members = game.players.filter((p) => String(teamsMap[p.id]) === t);
-      const row = entry?.results.find((r) => r.player_id === members[0]?.id);
-      const isBidderTeam = t === bidderTeam;
-      return {
-        id: t,
-        names: members.map((m) => m.name).join(" & "),
-        bid: isBidderTeam ? bid : null,
-        made: isBidderTeam ? captured : 28 - captured,
-        earned: row?.points ?? 0,
-        mine: members.some((m) => m.id === playerId),
-      };
-    });
+  const teamRows = (getTeamsDisplay(game, playerId) ?? []).map((t) => {
+    const row = entry?.results.find((r) => r.player_id === t.members[0]?.id);
+    const isBidderTeam = t.id === bidderTeam;
+    return {
+      ...t,
+      bid: isBidderTeam ? bid : null,
+      made: isBidderTeam ? captured : 28 - captured,
+      earned: row?.points ?? 0,
+    };
+  });
 
   return (
     <div className="modal-backdrop">
@@ -76,7 +72,10 @@ export default function TwentyEightRoundResult({
           <tbody>
             {teamRows.map((t) => (
               <tr key={t.id} className={t.mine ? "you-row" : ""}>
-                <td>{t.names}</td>
+                <td>
+                  <span className="team-title">{t.name}</span>
+                  {t.hasCustomName && <small className="team-sub">{t.memberNames}</small>}
+                </td>
                 <td>{t.bid ?? "—"}</td>
                 <td>{t.made}</td>
                 <td className={t.earned > 0 ? "pts-hit" : t.earned < 0 ? "pts-miss" : ""}>
