@@ -36,6 +36,7 @@ class GameSpec:
     engine_factory: Callable[..., BaseGame]
     bot_brain: BotBrain
     options_schema: dict   # machine-readable, for the frontend game picker
+    num_teams: int = 0     # >0 enables lobby team selection (e.g. 2 for Twenty-Eight)
 
 
 def _callbreak_factory(
@@ -98,6 +99,7 @@ GAME_REGISTRY: dict[str, GameSpec] = {
         description="Partnership trick-taking with a hidden trump. Bid 14–28 card points, keep trump secret until revealed.",
         min_players=4,
         max_players=4,
+        num_teams=2,
         engine_factory=_twentyeight_factory,
         bot_brain=TwentyEightBotBrain(),
         options_schema={

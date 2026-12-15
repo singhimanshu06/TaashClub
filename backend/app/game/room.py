@@ -19,6 +19,7 @@ CODE_LEN = 4
 CHAT_MAX_LEN = 300
 CHAT_HISTORY = 200
 MAX_SPECTATORS = 10
+TEAM_NAME_MAX_LEN = 24
 
 
 def _gen_code(rng: random.Random) -> str:
@@ -33,6 +34,9 @@ class Room:
     options: dict
     host_id: Optional[str] = None
     players: list[Player] = field(default_factory=list)   # in join order
+    # Lobby team configuration (used when spec.num_teams > 0, e.g. Twenty-Eight).
+    player_teams: dict[str, int] = field(default_factory=dict)  # player_id -> team idx
+    team_names: dict[str, str] = field(default_factory=dict)    # str(team idx) -> custom name
     game: Optional[BaseGame] = None
     sockets: dict[str, WebSocket] = field(default_factory=dict)
     # Private credentials for explicit departures; player IDs are public in state.
@@ -107,6 +111,18 @@ class Room:
     def is_full(self) -> bool:
         return len(self.players) >= self.num_players
 
+    def _assign_default_team(self, player_id: str) -> None:
+        """Auto-balance a newly joined player/bot onto the team with fewest members."""
+        num_teams = self.spec.num_teams
+        if num_teams <= 0:
+            return
+        counts = [0] * num_teams
+        for tid in self.player_teams.values():
+            if 0 <= tid < num_teams:
+                counts[tid] += 1
+        team = min(range(num_teams), key=lambda t: counts[t])
+        self.player_teams[player_id] = team
+
     def add_player(self, name: str) -> Player:
         if self.started:
             raise GameError("game already started")
@@ -116,6 +132,7 @@ class Room:
                         name=name.strip()[:20] or f"Player {len(self.players) + 1}",
                         join_order=len(self.players), connected=False)
         self.players.append(player)
+        self._assign_default_team(player.id)
         self.leave_tokens[player.id] = secrets.token_urlsafe(24)
         self.lobby_disconnected_at[player.id] = time.monotonic()
         self.touch()
@@ -130,6 +147,7 @@ class Room:
         if not self.has_player(player_id):
             return False
         self.players = [p for p in self.players if p.id != player_id]
+        self.player_teams.pop(player_id, None)
         self.leave_tokens.pop(player_id, None)
         self.lobby_disconnected_at.pop(player_id, None)
         for seat, player in enumerate(self.players):
@@ -162,9 +180,42 @@ class Room:
                      connected=True,
                      is_bot=True)
         self.players.append(bot)
+        self._assign_default_team(bot.id)
         if self.host_id is None:
             self.host_id = bot.id
         return bot
+
+    def set_player_team(self, requester_id: str, target_player_id: str, team: int) -> None:
+        """Move any player/bot to the given team (lobby only, team games only)."""
+        if self.started:
+            raise GameError("game already started")
+        if self.spec.num_teams <= 0:
+            raise GameError("this game does not use teams")
+        if not self.has_player(requester_id):
+            raise GameError("unknown player")
+        if not self.has_player(target_player_id):
+            raise GameError("unknown player")
+        if isinstance(team, bool) or not isinstance(team, int) or not (0 <= team < self.spec.num_teams):
+            raise GameError("invalid team")
+        self.player_teams[target_player_id] = team
+        self.touch()
+
+    def set_team_name(self, requester_id: str, team: int, name: str) -> None:
+        """Set or clear a custom display name for a team (lobby only, team games only)."""
+        if self.started:
+            raise GameError("game already started")
+        if self.spec.num_teams <= 0:
+            raise GameError("this game does not use teams")
+        if not self.has_player(requester_id):
+            raise GameError("unknown player")
+        if isinstance(team, bool) or not isinstance(team, int) or not (0 <= team < self.spec.num_teams):
+            raise GameError("invalid team")
+        cleaned = (name or "").strip()[:TEAM_NAME_MAX_LEN]
+        if cleaned:
+            self.team_names[str(team)] = cleaned
+        else:
+            self.team_names.pop(str(team), None)
+        self.touch()
 
     def has_player(self, player_id: str) -> bool:
         return not self.retired and any(p.id == player_id for p in self.players)
@@ -202,13 +253,38 @@ class Room:
             raise GameError("game already started")
         if any(not p.is_bot and not p.connected for p in self.players):
             raise GameError("all players must be connected to start")
-        # Randomize the playing/bidding order once; it is fixed for the whole
-        # game. join_order becomes the (now random) seat index the engine uses.
-        shuffled = list(self.players)
-        random.Random().shuffle(shuffled)
-        for seat, p in enumerate(shuffled):
-            p.join_order = seat
-        self.game = self.spec.engine_factory(self.num_players, self.options, self.players, random.Random())
+        rng = random.Random()
+        engine_options = dict(self.options)
+        if self.spec.num_teams > 0:
+            num_teams = self.spec.num_teams
+            team_size = self.num_players // num_teams
+            groups: list[list[Player]] = [[] for _ in range(num_teams)]
+            for p in self.players:
+                tid = self.player_teams.get(p.id)
+                if tid is None or not (0 <= tid < num_teams):
+                    raise GameError("all players must be assigned to a team")
+                groups[tid].append(p)
+            if any(len(g) != team_size for g in groups):
+                raise GameError(f"each team must have {team_size} players to start")
+            for g in groups:
+                rng.shuffle(g)
+            # Interleave teams around the table so teammates sit opposite each
+            # other (for 2 teams of 2: team 0 -> seats 0 & 2, team 1 -> 1 & 3).
+            seated: list[Player] = []
+            for slot in range(team_size):
+                for tid in range(num_teams):
+                    seated.append(groups[tid][slot])
+            for seat, p in enumerate(seated):
+                p.join_order = seat
+            engine_options["team_names"] = dict(self.team_names)
+        else:
+            # Randomize the playing/bidding order once; it is fixed for the whole
+            # game. join_order becomes the (now random) seat index the engine uses.
+            shuffled = list(self.players)
+            rng.shuffle(shuffled)
+            for seat, p in enumerate(shuffled):
+                p.join_order = seat
+        self.game = self.spec.engine_factory(self.num_players, engine_options, self.players, random.Random())
         self.game.start()
         self.lobby_disconnected_at.clear()
 
@@ -233,7 +309,7 @@ class Room:
 
     def lobby_snapshot(self) -> dict:
         spec = self.spec
-        return {
+        snapshot = {
             "code": self.code,
             "game_type": self.game_type,
             "game_name": spec.display_name,
@@ -246,6 +322,13 @@ class Room:
                 for p in self.players
             ],
         }
+        if spec.num_teams > 0:
+            snapshot["num_teams"] = spec.num_teams
+            snapshot["teams"] = {pid: str(tid) for pid, tid in self.player_teams.items()}
+            snapshot["team_names"] = {
+                str(tid): self.team_names.get(str(tid), "") for tid in range(spec.num_teams)
+            }
+        return snapshot
 
 
 class RoomManager:

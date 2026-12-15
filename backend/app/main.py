@@ -456,6 +456,10 @@ async def handle_event(room: Room, player_id: str, msg: dict) -> None:
             room.add_one_bot(player_id)
         elif event == "add_bots":
             room.add_bots(player_id)
+        elif event == "set_team":
+            room.set_player_team(player_id, str(msg["player_id"]), int(msg["team"]))
+        elif event == "set_team_name":
+            room.set_team_name(player_id, int(msg["team"]), str(msg.get("name", "")))
         elif event == "action":
             # Generic in-game action envelope: {"type":"action","action":<name>,"params":{...}}
             # The engine owns all game-specific dispatch (place_bid, play_card,

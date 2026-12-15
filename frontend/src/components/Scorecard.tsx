@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameState, StatePlayer } from "../types";
+import { getTeamsDisplay } from "../table/teams";
 
 const MEDAL = ["🥇", "🥈", "🥉"];
 
@@ -31,21 +32,15 @@ export default function Scorecard({ game, playerId }: { game: GameState; playerI
   const min = scores.length ? Math.min(...scores) : 0;
   const anyDone = ranked.some((p) => p.total_score > 0) || game.round_index > 0;
 
-  // Team games (Twenty-Eight): one row per partnership, member names beneath.
-  const teamsMap = game.teams;
-  const teamRows = teamsMap
-    ? [...new Set(Object.values(teamsMap).map(String))]
-        .sort()
-        .map((t) => {
-          const members = game.players.filter((p) => String(teamsMap[p.id]) === t);
-          return {
-            id: t,
-            label: `Team ${Number(t) + 1}`,
-            names: members.map((m) => m.name).join(" & "),
-            total: members.reduce((s, m) => s + m.total_score, 0) / (members.length || 1),
-            mine: members.some((m) => m.id === playerId),
-          };
-        })
+  // Team games (Twenty-Eight): one row per partnership, custom team name with
+  // member names underneath (or just member names when using the default).
+  const teams = getTeamsDisplay(game, playerId);
+  const teamRows = teams
+    ? teams
+        .map((t) => ({
+          ...t,
+          total: t.members.reduce((s, m) => s + m.total_score, 0) / (t.members.length || 1),
+        }))
         .sort((a, b) => b.total - a.total)
     : null;
 
@@ -91,7 +86,10 @@ export default function Scorecard({ game, playerId }: { game: GameState; playerI
               <tbody>
                 {teamRows.map((t) => (
                   <tr key={t.id} className={t.mine ? "you-row" : ""}>
-                    <td>{t.names}</td>
+                    <td>
+                      <span className="team-title">{t.name}</span>
+                      {t.hasCustomName && <small className="team-sub">{t.memberNames}</small>}
+                    </td>
                     <td className={`${teamCellClass(t)} total-score`}>{t.total}</td>
                   </tr>
                 ))}
