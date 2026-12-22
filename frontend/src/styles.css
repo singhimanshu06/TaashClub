@@ -1607,6 +1607,11 @@ body {
   border-radius: 18px;
   padding: 26px 28px;
   width: min(460px, 100%);
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6);
 }
 .modal h2 {
@@ -1655,12 +1660,231 @@ body {
   color: #ff9a9a;
   font-weight: 700;
 }
+.gameover {
+  position: relative;
+  z-index: 1;
+}
+.celebration-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+.gameover-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+.gameover-hero-icon {
+  font-size: 2.3rem;
+  line-height: 1.1;
+  display: inline-block;
+}
+.gameover-hero-icon.hero-win {
+  animation: trophyPop 0.7s cubic-bezier(0.22, 1.4, 0.36, 1) both,
+    trophyFloat 2.6s ease-in-out 0.75s infinite;
+  filter: drop-shadow(0 6px 14px rgba(233, 196, 106, 0.55));
+}
+.gameover-hero-icon.hero-lose {
+  animation: clownWobble 1.6s ease-in-out infinite;
+  filter: drop-shadow(0 6px 14px rgba(255, 107, 107, 0.35));
+}
+.gameover-hero-icon.hero-tie {
+  animation: trophyPop 0.55s ease-out both;
+}
+.gameover.gameover-enter.gameover-winner {
+  animation: modalWinPop 0.45s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.65), 0 0 36px rgba(233, 196, 106, 0.25);
+}
+.gameover.gameover-enter.gameover-loser {
+  animation: modalLoseShake 0.65s ease-out both;
+  border-color: rgba(255, 130, 130, 0.42);
+}
 .gameover .winner-line {
   text-align: center;
   font-size: 1.3rem;
   font-weight: 800;
   color: var(--gold-bright);
   margin: 4px 0 18px;
+}
+.gameover .winner-line.winner-shimmer {
+  background: linear-gradient(90deg, var(--gold), #fff4c7, var(--gold-bright), var(--gold));
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: goldShimmer 2.4s linear infinite;
+}
+.gameover-name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gameover-table tr.winner-row {
+  background: rgba(233, 196, 106, 0.16);
+}
+.gameover-table tr.loser-row {
+  background: rgba(214, 40, 40, 0.14);
+}
+.gameover-table tr.loser-row .total-score {
+  color: #ff9a9a;
+}
+.gameover-table tr.score-row-enter {
+  animation: scoreRowIn 0.38s ease-out both;
+  animation-delay: calc(var(--row-idx, 0) * 90ms + 120ms);
+}
+.row-badge {
+  display: inline-block;
+  line-height: 1;
+}
+.row-badge.badge-win {
+  animation: badgeBounce 1.8s ease-in-out infinite;
+}
+.row-badge.badge-lose {
+  animation: clownWobble 1.4s ease-in-out infinite;
+}
+.roast-banner {
+  margin: 4px 0 10px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #ffd5d5;
+  background: rgba(214, 40, 40, 0.16);
+  border: 1px solid rgba(255, 130, 130, 0.32);
+  animation: roastFadeIn 0.45s ease-out 0.35s both;
+}
+.roast-banner.roast-self {
+  font-size: 0.92rem;
+  background: rgba(214, 40, 40, 0.24);
+  border-color: rgba(255, 130, 130, 0.52);
+  color: #ffe2e2;
+}
+.roast-emoji {
+  display: inline-block;
+  animation: clownWobble 1.5s ease-in-out infinite;
+}
+
+@keyframes modalWinPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes modalLoseShake {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  25% {
+    opacity: 1;
+    transform: translateX(-8px) rotate(-0.8deg);
+  }
+  45% {
+    transform: translateX(7px) rotate(0.7deg);
+  }
+  65% {
+    transform: translateX(-5px) rotate(-0.4deg);
+  }
+  82% {
+    transform: translateX(3px) rotate(0.2deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+}
+@keyframes trophyPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.16) rotate(6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+@keyframes trophyFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes clownWobble {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  25% {
+    transform: rotate(-10deg) scale(1.08);
+  }
+  75% {
+    transform: rotate(10deg) scale(1.08);
+  }
+}
+@keyframes badgeBounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes goldShimmer {
+  0% {
+    background-position: 0% center;
+  }
+  100% {
+    background-position: 220% center;
+  }
+}
+@keyframes scoreRowIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes roastFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gameover,
+  .gameover-hero-icon,
+  .gameover .winner-line,
+  .gameover-table tr,
+  .row-badge,
+  .roast-banner,
+  .roast-emoji {
+    animation: none !important;
+  }
 }
 .scoreboard h3 {
   text-align: center;
@@ -1730,17 +1954,53 @@ body {
 /* ---------- Detailed scores modal ---------- */
 .detailed-modal {
   width: min(680px, 100%);
+  display: flex;
+  flex-direction: column;
+}
+.detailed-modal h2,
+.detailed-modal .modal-sub,
+.detailed-modal .detailed-standings,
+.detailed-modal .btn-primary {
+  flex-shrink: 0;
 }
 .detailed-scroll {
-  overflow-x: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   margin-bottom: 14px;
+}
+@media (max-height: 480px) {
+  .detailed-scroll {
+    min-height: 140px;
+  }
+}
+.detailed-table {
+  margin-bottom: 0;
+}
+.detailed-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #0b3520;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .detailed-table th,
 .detailed-table td {
   min-width: 56px;
 }
-.detailed-table td.round-cell {
+.result-table.detailed-table th,
+.result-table.detailed-table td,
+.result-table.detailed-table th:nth-child(2),
+.result-table.detailed-table td:nth-child(2) {
+  text-align: center;
+}
+.result-table.detailed-table th:first-child,
+.result-table.detailed-table td.round-cell {
   text-align: left;
+}
+.detailed-table td.round-cell {
   font-weight: 700;
   color: var(--muted);
   white-space: nowrap;
